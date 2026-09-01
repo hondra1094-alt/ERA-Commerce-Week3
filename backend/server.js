@@ -1,43 +1,43 @@
-require("dotenv").config();
-const express = require("express");
-const cors = require("cors");
-const bcrypt = require("bcryptjs");
-const jwt = require("jsonwebtoken");
-const db = require("./db");
-const { connectMongo, getMongo } = require("./mongo");
-const authenticateToken = require("./middleware/authenticateToken");
-const authorizeRole = require("./middleware/authorizeRole");
+require ("dotenv").config();
+const express = require ("express");
+const cors = require ("cors");
+const bcrypt = require ("bcryptjs");
+const jwt = require ("jsonwebtoken");
+const db = require ("./db");
+const {connectMongo, getMongo} = require ("./mongo");
+const authenticateToken = require('./middleware/authenticateToken');
+const authorizeRole     = require('./middleware/authorizeRole');
 const app = express();
 const PORT = 3000;
 
-app.use(cors());
-app.use(express.json());
+app.use (cors());
+app.use (express.json());
 
-app.get("/", (req, res) => {
-    res.json({ message: "ERA Commerce API is Running" });
+app.get ("/", (req, res) => {
+    res.json({message: "ERA Commerce API is Running"});
 });
 
 // POST /login
 app.post("/login", (req, res) => {
-    const { email, password } = req.body;
-    if (!email || !password) {
-        return res.status(400).json({ message: "Email and Password are Required" });
+    const {email, password} = req.body;
+    if(!email || !password) {
+        return res.status(400).json({message: "Email and Password are Required"});
     }
     const sql = "SELECT * FROM users WHERE email = ?";
-    db.query(sql, [email], async (err, results) => {
-        if (err) return res.status(500).json({ message: "Server Error" });
-        if (results.length === 0) {
-            return res.status(401).json({ message: "Invalid Email or Password" });
+    db.query (sql,[email], async(err, results) => {
+        if(err) return res.status(500).json({message: "Server Error"});
+        if(results.length === 0) {
+            return res.status(401).json({message: "Invalid Email or Password"});
         }
-        const user = results[0];
-        const isMatch = await bcrypt.compare(password, user.password);
+        const user = results [0];
+        const isMatch = await bcrypt.compare (password, user.password);
         if (!isMatch) {
-            return res.status(401).json({ message: "Invalid Email or Password" });
+            return res.status(401).json({message: "Invalid Email or Password"});
         }
         const token = jwt.sign(
-            { id: user.id, email: user.email, role: user.role },
+            {id: user.id, email: user.email, role: user.role},
             process.env.JWT_SECRET,
-            { expiresIn: process.env.JWT_EXPIRES_IN }
+            {expiresIn: process.env.JWT_EXPIRES_IN}
         );
         res.json({
             message: "Login Successful",
@@ -55,88 +55,77 @@ app.post("/login", (req, res) => {
 
 // POST /users (register)
 app.post("/users", async (req, res) => {
-    const { first_name, last_name, email, password } = req.body;
-    if (!first_name || !last_name || !email || !password) {
-        return res.status(400).json({ message: "All Fields are Required" });
+    const {first_name, last_name, email, password} = req.body;
+    if(!first_name || !last_name || !email || !password) {
+        return res.status(400).json ({message: "All Fields are Required"});
     }
     try {
         const hashedPassword = await bcrypt.hash(password, 10);
-        const sql =
-            "INSERT INTO users (first_name, last_name, email, password) VALUES (?, ?, ?, ?)";
+        const sql = "INSERT INTO users (first_name, last_name, email, password) VALUES (?, ?, ?, ?)";
         db.query(sql, [first_name, last_name, email, hashedPassword], (err, result) => {
-            if (err) {
-                if (err.code === "ER_DUP_ENTRY") {
-                    return res.status(400).json({ message: "Email Already Registered" });
+            if(err) {
+                if(err.code === "ER_DUP_ENTRY") {
+                    return res.status(400).json ({message: "Email Already Registered"});
                 }
-                return res.status(500).json({ message: "Server Error" });
+                return res.status(500).json ({message: "Server Error"});
             }
-            res.status(201).json({
-                message: "User Registered Successfully",
-                userId: result.insertId
-            });
+            res.status(201).json ({message: "User Registered Successfully", userId: result.insertId});
         });
     } catch (err) {
-        res.status(500).json({ message: "Server Error" });
+        res.status(500).json ({message: "Server Error"});
     }
 });
 
 //GET /products
 app.get("/products", authenticateToken, (req, res) => {
-    const sql =
-        "SELECT p.id, p.name, p.description, p.price, p.stock_quantity, c.name as category_name FROM products p INNER JOIN categories c ON p.category_id = c.id ORDER BY p.id ASC";
-    db.query(sql, (err, results) => {
-        if (err) return res.status(500).json({ message: "Server Error" });
+    const sql = "SELECT p.id, p.name, p.description, p.price, p.stock_quantity, c.name as category_name FROM products p INNER JOIN categories c ON p.category_id = c.id ORDER BY p.id ASC";
+    db.query(sql, (err, results) => {if(err) return res.status(500).json({message: "Server Error"});
         res.json(results);
-    });
+});
 });
 
 //GET /products/category/:categoryId
 app.get("/products/category/:categoryId", authenticateToken, (req, res) => {
-    const { categoryId } = req.params;
-    const sql =
-        "SELECT p.id, p.name, p.description, p.price, p.stock_quantity, c.name AS category_name FROM products p INNER JOIN categories c ON p.category_id = c.id WHERE p.category_id = ? ORDER BY p.id ASC";
+    const {categoryId} = req.params;
+    const sql = "SELECT p.id, p.name, p.description, p.price, p.stock_quantity, c.name AS category_name FROM products p INNER JOIN categories c ON p.category_id = c.id WHERE p.category_id = ? ORDER BY p.id ASC";
     db.query(sql, [categoryId], (err, results) => {
-        if (err) return res.status(500).json({ message: "Server Error" });
+        if (err) return res.status(500).json ({message:"Server Error"});
         res.json(results);
     });
 });
 
 app.get("/products/:id", authenticateToken, (req, res) => {
-    const { id } = req.params;
-    const sql =
-        "SELECT p.id, p.name, p.description, p.price, p.stock_quantity, c.name AS category_name FROM products p INNER JOIN categories c ON p.category_id = c.id WHERE p.id = ?";
+    const {id} = req.params;
+    const sql = "SELECT p.id, p.name, p.description, p.price, p.stock_quantity, c.name AS category_name FROM products p INNER JOIN categories c ON p.category_id = c.id WHERE p.id = ?";
     db.query(sql, [id], async (err, results) => {
-        if (err) return res.status(500).json({ message: "Server Error" });
+        if (err) return res.status(500).json({message: "Server Error"});
         if (results.length === 0) {
-            return res.status(404).json({ message: "Product Not Found" });
+            return res.status(404).json({message: "Product Not Found"});
         }
         const product = results[0];
         try {
             const mongo = getMongo();
-            const reviews = await mongo
-                .collection("product_reviews")
-                .find({ product_id: parseInt(id, 10) })
-                .toArray();
-            res.json({ ...product, reviews });
-        } catch (mongoErr) {
-            res.json({ ...product, reviews: [] });
+            const reviews = await mongo.collection("product_reviews").find({product_id: parseInt(id, 10)}).toArray();
+            res.json({...product, reviews});
+        } catch (mongoErr){
+            res.json({...product, reviews: []});
         }
     });
 });
 
+
 //GET /categories
 app.get("/categories", authenticateToken, (req, res) => {
-    const sql =
-        "SELECT c.id, c.name, c.description, COUNT(p.id) AS product_count FROM categories c LEFT JOIN products p ON p.category_id = c.id GROUP BY c.id, c.name, c.description ORDER BY c.id ASC";
+    const sql = "SELECT c.id, c.name, c.description, COUNT(p.id) AS product_count FROM categories c LEFT JOIN products p ON p.category_id = c.id GROUP BY c.id, c.name, c.description ORDER BY c.id ASC";
     db.query(sql, (err, results) => {
-        if (err) return res.status(500).json({ message: "Server Error" });
+        if (err) return res.status(500).json({message: "Server Error"});
         res.json(results);
     });
 });
 
 // POST /products (admin only)
 app.post("/products", authenticateToken, authorizeRole("admin"), (req, res) => {
-    const { name, description, price, stock_quantity, category_id } = req.body;
+    const {name, description, price, stock_quantity, category_id} = req.body;
     if (!name || price === undefined || price === null || !category_id) {
         return res.status(400).json({
             message: "name, price and category_id are required"
@@ -144,53 +133,45 @@ app.post("/products", authenticateToken, authorizeRole("admin"), (req, res) => {
     }
 
     const initialStock = stock_quantity ?? 0;
-    const sql =
-        "INSERT INTO products(name, description, price, stock_quantity, category_id) VALUES (?, ?, ?, ?, ?)";
-    db.query(
-        sql,
-        [name, description ?? null, price, initialStock, category_id],
-        async (err, result) => {
-            if (err) {
-                return res.status(500).json({ message: "Server Error" });
-            }
-
-            try {
-                const mongo = getMongo();
-                await mongo.collection("inventory_logs").insertOne({
-                    product_id: result.insertId,
-                    product_name: name,
-                    action: "restocked",
-                    quantity_change: stock_quantity || 0,
-                    previous_stock: 0,
-                    new_stock: stock_quantity || 0,
-                    timestamp: new Date()
-                });
-            } catch (mongoErr) {
-                console.error("Mongo Failed to create inventory log:", mongoErr.message);
-            }
-            res.status(201).json({
-                message: "Product Created Successfully",
-                productId: result.insertId
-            });
+    const sql = "INSERT INTO products(name, description, price, stock_quantity, category_id) VALUES (?, ?, ?, ?, ?)";
+    db.query(sql, [name, description ?? null, price, initialStock, category_id], async (err, result) => {
+        if (err) {
+            return res.status(500).json({message: "Server Error"});
         }
-    );
+
+        try {
+            const mongo = getMongo();
+            await mongo.collection("inventory_logs").insertOne({
+                product_id: result.insertId,
+                product_name: name,
+                action: "restocked",
+                quantity_change: stock_quantity || 0,
+                previous_stock: 0,
+                new_stock: stock_quantity || 0,
+                timestamp: new Date()
+            });
+        } catch (mongoErr) {
+            console.error("Mongo Failed to create inventory log:", mongoErr.message);
+        }
+         res.status(201).json({
+            message: "Product Created Successfully",
+            productId: result.insertId
+        });
+    });
 });
 
 // POST /orders
 app.post("/orders", authenticateToken, (req, res) => {
-    const { items } = req.body || {};
+    const {items} = req.body || {};
     const userId = req.user.id;
 
     if (!Array.isArray(items) || items.length === 0) {
-        return res.status(400).json({ message: "Order must contain at least 1 item" });
+        return res.status(400).json({message: "Order must contain at least 1 item"});
     }
 
-    const invalidItem = items.some(
-        ({ product_id, quantity }) =>
-            !Number.isInteger(Number(product_id)) ||
-            Number(product_id) <= 0 ||
-            !Number.isInteger(Number(quantity)) ||
-            Number(quantity) <= 0
+    const invalidItem = items.some(({product_id, quantity}) =>
+        !Number.isInteger(Number(product_id)) || Number(product_id) <= 0 ||
+        !Number.isInteger(Number(quantity)) || Number(quantity) <= 0
     );
     if (invalidItem) {
         return res.status(400).json({
@@ -200,7 +181,7 @@ app.post("/orders", authenticateToken, (req, res) => {
 
     db.beginTransaction(async (transactionErr) => {
         if (transactionErr) {
-            return res.status(500).json({ message: "Server Error" });
+            return res.status(500).json({message: "Server Error"});
         }
 
         try {
@@ -216,7 +197,7 @@ app.post("/orders", authenticateToken, (req, res) => {
                     db.query(
                         "SELECT id, price FROM products WHERE id = ? FOR UPDATE",
                         [productId],
-                        (err, results) => (err ? reject(err) : resolve(results))
+                        (err, results) => err ? reject(err) : resolve(results)
                     );
                 });
 
@@ -245,32 +226,24 @@ app.post("/orders", authenticateToken, (req, res) => {
             const orderSql = "INSERT INTO orders (user_id, total_amount) VALUES (?, ?)";
             const orderResult = await new Promise((resolve, reject) => {
                 db.query(orderSql, [userId, (totalCents / 100).toFixed(2)], (err, result) => {
-                    if (err) reject(err);
-                    else resolve(result);
+                    if (err) reject(err); else resolve(result);
                 });
             });
             const orderId = orderResult.insertId;
 
             // Step Three: Insert order_items and update stock
             for (const item of orderItems) {
-                const { product_id, quantity, price_at_purchase, subtotal } = item;
-                const itemSql =
-                    "INSERT INTO order_items (order_id, product_id, quantity, price_at_purchase, subtotal) VALUES (?, ?, ?, ?, ?)";
+                const {product_id, quantity, price_at_purchase, subtotal} = item;
+                const itemSql = "INSERT INTO order_items (order_id, product_id, quantity, price_at_purchase, subtotal) VALUES (?, ?, ?, ?, ?)";
 
                 await new Promise((resolve, reject) => {
-                    db.query(
-                        itemSql,
-                        [orderId, product_id, quantity, price_at_purchase, subtotal],
-                        (err, result) => {
-                            if (err) reject(err);
-                            else resolve(result);
-                        }
-                    );
+                    db.query(itemSql, [orderId, product_id, quantity, price_at_purchase, subtotal], (err, result) => {
+                        if (err) reject(err); else resolve(result);
+                    });
                 });
 
                 await new Promise((resolve, reject) => {
-                    const stockSql =
-                        "UPDATE products SET stock_quantity = stock_quantity - ? WHERE id = ? AND stock_quantity >= ?";
+                    const stockSql = "UPDATE products SET stock_quantity = stock_quantity - ? WHERE id = ? AND stock_quantity >= ?";
                     db.query(stockSql, [quantity, product_id, quantity], (err, result) => {
                         if (err) return reject(err);
                         if (result.affectedRows === 0) {
@@ -287,7 +260,7 @@ app.post("/orders", authenticateToken, (req, res) => {
             db.commit(async (commitErr) => {
                 if (commitErr) {
                     return db.rollback(() => {
-                        res.status(500).json({ message: "Commit Failed" });
+                        res.status(500).json({message: "Commit Failed"});
                     });
                 }
 
@@ -306,14 +279,14 @@ app.post("/orders", authenticateToken, (req, res) => {
                     console.error("MongoDB log failed:", mongoErr.message);
                 }
 
-                res.status(201).json({ message: "Order Placed", orderId });
+                res.status(201).json({message: "Order Placed", orderId});
             });
         } catch (err) {
             // Step Six: Roll back on any error
             db.rollback(() => {
                 const status = err.status || 500;
                 const message = err.status ? err.message : "Order Failed";
-                res.status(status).json({ message });
+                res.status(status).json({message});
             });
         }
     });
@@ -323,25 +296,70 @@ app.post("/orders", authenticateToken, (req, res) => {
 app.get("/orders", authenticateToken, (req, res) => {
     let sql;
     let params;
-
-    if (req.user.role === "admin") {
-        sql =
-            "SELECT o.id, o.status, o.total_amount, o.created_at, u.first_name, u.last_name, u.email FROM orders o INNER JOIN users u ON o.user_id = u.id ORDER BY o.created_at DESC";
+    
+    if(req.user.role === "admin"){
+        sql = "SELECT o.id, o.status, o.total_amount, o.created_at, u.first_name, u.last_name, u.email FROM orders o INNER JOIN users u ON o.user_id = u.id ORDER BY o.created_at DESC";
         params = [];
     } else {
-        sql =
-            "SELECT id, status, total_amount, created_at FROM orders WHERE user_id = ? ORDER BY created_at DESC";
+        sql = "SELECT id, status, total_amount, created_at FROM orders WHERE user_id = ? ORDER BY created_at DESC";
         params = [req.user.id];
     }
     db.query(sql, params, (err, results) => {
-        if (err) return res.status(500).json({ message: "Server Error" });
+        if (err) return res.status(500).json({message:"Server Error"});
         res.json(results);
     });
 });
 
+//GET /orders/my
+app.get("/orders/my", authenticateToken, (req, res) => {
+    const sql = "SELECT id, status, total_amount, created_at FROM orders WHHERE user_id = ? ORDERED BY created_at DESC";
+    db.query(sql, [req.user.id], (err, results) => {
+        if(err) return res.status(500).json({message: "Server Error"});
+            res.json(results);
+    });
+});
+
+//GET /orders/:id - single order with items
+app.get("/orders/:id", authenticateToken, (req, res) => {
+    const {id} = req.params;
+    const sql = "SELECT o.id AS order_id, o.status, o.total_amount, o.created_at, oi.id AS item_id, oi.quantity, oi.price_at_purchase, oi.subtotal, p.name AS product_name FROM orders o INNER JOIN order_items oi ON oi.order_id = o.id INNER JOIN products p ON p.id = oi.product_id WHERE o.id = ? ORDER BY oi.id ASC";
+    db.query(sql, [id], (err, results) => {
+        if(err) return res.status(500).json({message: "Server Error"});
+        if(results.length === 0){
+            return res.status(404).json({message: "Order Not Found"});
+        }
+        res.json(results);
+    });
+});
+
+//POST /reviews
+app.post("/reviews", authenticateToken, async (req, res) => {
+    const {product_id, rating, review_text} = req.body;
+    if(!product_id || !rating || !review_text){
+        return res.status(400).json({message: "Product, Rating & Review Text are Required"});
+    }
+    if(rating < 1 || rating > 5){
+        return res.status(400).json({message: "Rating Must be Between 1 and 5"})
+    }
+    try{
+        const mongo = getMongo();
+        const result = await mongo.collection("product_reviews").insertOne({
+            product_id: parseInt(product_id),
+            user_id: req.user.id,
+            first_name: req.user.email.split("@")[0],
+            rating: parseInt(rating),
+            review_text,
+            created_at: new Date()
+        });
+        res.status(201).json({message: "review submitted", reviewId: result.insteredId});
+    }catch(err){
+        res.status(500).json({message: "Server Error"});
+    }
+});
+
 async function startServer() {
     await connectMongo();
-    app.listen(PORT, () => {
+    app.listen (PORT, () => {
         console.log(`Server Running at HTTP://localhost:${PORT}`);
     });
 }
